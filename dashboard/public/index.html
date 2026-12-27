@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zippto Night Owl — Analytics Dashboard</title>
+<script src="./js/echarts.min.js"></script>
+<style>
+  :root {
+    --bg: #F4F6FA;
+    --card: #FFFFFF;
+    --ink: #0F172A;
+    --muted: #64748B;
+    --line: #E2E8F0;
+    --night: #4F46E5;
+    --night-soft: #EEF2FF;
+    --day: #94A3B8;
+    --neg: #DC2626;
+    --neg-soft: #FEF2F2;
+    --pos: #059669;
+    --pos-soft: #ECFDF5;
+    --warn: #D97706;
+    --warn-soft: #FFFBEB;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.45;
+  }
+  header {
+    background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+    color: #fff;
+    padding: 18px 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  header .title h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+  header .title .sub { font-size: 12px; color: #CBD5E1; margin-top: 3px; }
+  .verdict-pill {
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 12px;
+    color: #F8FAFC;
+  }
+  .verdict-pill strong { color: #FCD34D; }
+
+  /* Tabs */
+  .tabs {
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    padding: 0 28px;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  .tab {
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    border-bottom: 2.5px solid transparent;
+    white-space: nowrap;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab.active { color: var(--night); border-bottom-color: var(--night); }
+
+  /* Sticky filter bar */
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 28px;
+    background: #FFFFFFEE;
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .fgroup { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 500; }
+  .fgroup select {
+    font-size: 12.5px;
+    padding: 5px 9px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  .btn-chip {
+    font-size: 11.5px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: #F8FAFC;
+    color: var(--ink);
+    cursor: pointer;
+    font-weight: 500;
+  }
+  .btn-chip:hover { background: var(--night-soft); border-color: #C7D2FE; color: var(--night); }
+  .btn-chip.reset { background: #fff; color: var(--muted); }
+
+  .container { max-width: 1440px; margin: 0 auto; padding: 14px 28px 36px; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* KPI strip */
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .kpi {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    box-shadow: 0 1px 2px rgba(15,23,42,0.03);
+  }
+  .kpi .label { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.45px; font-weight: 600; }
+  .kpi .value { font-size: 21px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .note { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .kpi .value.neg { color: var(--neg); }
+  .kpi .value.pos { color: var(--pos); }
+
+  /* Grid & Cards */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 14px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 15px 16px;
+    box-shadow: 0 1px 2px rgba(15,23,42,0.03);
+  }
+  .card.mb { margin-bottom: 14px; }
+  .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .card h2 { font-size: 14px; font-weight: 700; color: var(--ink); }
+  .card .hint { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+  .chart { width: 100%; height: 290px; }
+  .chart.tall { height: 340px; }
+  .chart.short { height: 240px; }
+
+  /* Badges */
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+  .badge.pos { background: var(--pos-soft); color: var(--pos); }
+  .badge.neg { background: var(--neg-soft); color: var(--neg); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.info { background: var(--night-soft); color: var(--night); }
+
+  /* Drill-down */
+  .drill { background: #F8FAFF; border-color: #C7D2FE; margin-bottom: 14px; }
+  .drill-close { cursor: pointer; font-size: 12px; color: var(--night); text-decoration: underline; }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  table.data th {
+    text-align: left; color: var(--muted); font-weight: 600; font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.3px;
+    padding: 8px 8px; border-bottom: 1.5px solid var(--line); background: #F8FAFC;
+  }
+  table.data td { padding: 7px 8px; border-bottom: 1px solid #F1F5F9; vertical-align: top; }
+  table.data tr:hover td { background: #F8FAFC; }
+  table.data th.num, table.data td.num { text-align: right; white-space: nowrap; }
+  table.data td.neg { color: var(--neg); font-weight: 600; }
+  table.data td.pos { color: var(--pos); font-weight: 600; }
+  code.sql { font-family: Consolas, Monaco, monospace; font-size: 11px; background: #F1F5F9; padding: 2px 5px; border-radius: 4px; color: #334155; }
+
+  /* Memo / Judgment boxes */
+  .callout { border-left: 4px solid var(--night); background: #F8FAFC; padding: 12px 14px; border-radius: 0 8px 8px 0; font-size: 13px; }
+  .callout ul { margin: 6px 0 0 18px; }
+  .callout li { margin-bottom: 4px; }
+  .callout.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+
+  /* Chat */
+  .chat-box { display: flex; flex-direction: column; gap: 10px; }
+  .chat-log { max-height: 290px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; font-size: 13px; padding: 4px 2px; }
+  .msg { padding: 9px 12px; border-radius: 10px; max-width: 90%; white-space: pre-wrap; }
+  .msg.user { align-self: flex-end; background: var(--night); color: #fff; }
+  .msg.bot { align-self: flex-start; background: #F1F5F9; color: var(--ink); border: 1px solid #E2E8F0; }
+  .chat-input { display: flex; gap: 8px; }
+  .chat-input input { flex: 1; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+  .chat-input button { padding: 9px 18px; background: var(--ink); color: #fff; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .chat-input button:hover { opacity: 0.9; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 11.5px; background: #F1F5F9; color: #334155; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+  .chip:hover { background: var(--night-soft); border-color: #C7D2FE; color: var(--night); }
+
+  .search-input { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 12.5px; width: 220px; }
+  .filter-pill-note { font-size: 11px; color: var(--night); font-weight: 600; }
+
+  footer {
+    max-width: 1440px; margin: 0 auto; padding: 0 28px 24px;
+    font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+  @media (max-width: 1100px) {
+    .kpis { grid-template-columns: repeat(3, 1fr); }
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    .presets { margin-left: 0; }
+  }
+  @media (max-width: 640px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    header, .tabs, .filters, .container, footer { padding-left: 14px; padding-right: 14px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>Zippto Night Owl — Are late-night orders making or losing money?</h1>
+    <div class="sub">16 weeks (3 Aug – 22 Nov 2026) &middot; Night = 00:00–04:00 IST &middot; Launched 28 Sep (Week 9) &middot; 316,981 cleaned delivered orders</div>
+  </div>
+  <div class="verdict-pill">CFO Verdict: <strong>Keep BLR &amp; MUM · Exit/Restructure HYD &amp; GGN · End Free-Delivery Subsidy</strong></div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="overview">1. Overview &amp; Unit Economics</button>
+  <button class="tab" data-tab="experiment">2. Experiment (A/B Readout)</button>
+  <button class="tab" data-tab="questions">3. 12 Questions, DQ &amp; Memo</button>
+  <button class="tab" data-tab="bonus">4. Forecast, Day Habit &amp; Ask Data</button>
+</nav>
+
+<div class="filters" id="filterBar">
+  <div class="fgroup">City
+    <select id="fCity"><option value="ALL">All cities</option></select>
+  </div>
+  <div class="fgroup">Hour band
+    <select id="fBand">
+      <option value="ALL">Day + Night</option>
+      <option value="night">Night (00–04 IST)</option>
+      <option value="day">Day (04–24 IST)</option>
+    </select>
+  </div>
+  <div class="fgroup">Weeks
+    <select id="fWeekFrom"></select> to <select id="fWeekTo"></select>
+  </div>
+  <div class="fgroup">Experiment group
+    <select id="fGroup">
+      <option value="ALL">All users</option>
+      <option value="free_delivery">Free delivery</option>
+      <option value="control">Control</option>
+    </select>
+  </div>
+  <div class="fgroup">Margin basis
+    <select id="fMarginMode">
+      <option value="headline">Headline (refund reversal)</option>
+      <option value="literal">Cost-sheet literal (no reversal)</option>
+      <option value="strict">Strict cash (full refund loss)</option>
+    </select>
+  </div>
+  <div class="presets">
+    <button class="btn-chip" onclick="applyPreset('launch')">Since Launch (W9–16)</button>
+    <button class="btn-chip" onclick="applyPreset('night_launch')">Night Only (W9–16)</button>
+    <button class="btn-chip" onclick="applyPreset('last4')">Last 4 Weeks</button>
+    <button class="btn-chip reset" onclick="applyPreset('all')">Reset (All W1–16)</button>
+  </div>
+</div>
+
+<div class="container">
+  <!-- ================= TAB 1: OVERVIEW & UNIT ECONOMICS ================= -->
+  <section class="tab-panel active" id="tab-overview">
+    <div class="kpis">
+      <div class="kpi"><div class="label">Delivered orders</div><div class="value" id="kOrders">-</div><div class="note" id="kOrdersNote"></div></div>
+      <div class="kpi"><div class="label">Net GMV</div><div class="value" id="kGmv">-</div><div class="note" id="kGmvNote"></div></div>
+      <div class="kpi"><div class="label">AOV (GMV)</div><div class="value" id="kAov">-</div><div class="note" id="kAovNote"></div></div>
+      <div class="kpi"><div class="label">Margin / order</div><div class="value" id="kMargin">-</div><div class="note" id="kMarginNote">incl. night store cost</div></div>
+      <div class="kpi"><div class="label">On-time %</div><div class="value" id="kOntime">-</div><div class="note" id="kOntimeNote">within promised mins</div></div>
+      <div class="kpi"><div class="label">Repeat rate (2+)</div><div class="value" id="kRepeat">-</div><div class="note" id="kRepeatNote">of customers with 1+ order</div></div>
+    </div>
+
+    <div class="card mb">
+      <div class="card-head">
+        <div>
+          <h2>Weekly delivered orders (day vs night)</h2>
+          <div class="hint">Night delivery launched in Week 9 (28 Sep 2026). Click any bar to zoom into that week. Respects City, Band &amp; Experiment Group filters.</div>
+        </div>
+        <span class="filter-pill-note" id="scopeLabel"></span>
+      </div>
+      <div class="chart" id="cWeekly"></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Net GMV by city (ranked)</h2>
+            <div class="hint">GMV minus linked refunds for current filter slice. Click a city bar to drill down.</div>
+          </div>
+        </div>
+        <div class="chart" id="cGmv"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Contribution margin / order by city</h2>
+            <div class="hint">Day vs Night for selected weeks, experiment group &amp; margin basis. Click a city to drill down.</div>
+          </div>
+        </div>
+        <div class="chart" id="cMargin"></div>
+      </div>
+    </div>
+
+    <div class="card mb drill" id="drillCard" style="display:none">
+      <div class="card-head">
+        <div>
+          <h2 id="drillTitle">City drill-down</h2>
+          <div class="hint">Weekly order mix &amp; contribution margin plus store-level breakdown (post-launch).</div>
+        </div>
+        <span class="drill-close" onclick="closeDrill()">Close drill-down &times;</span>
+      </div>
+      <div class="chart short" id="cDrill"></div>
+      <div class="table-wrap" style="margin-top:10px">
+        <table class="data" id="drillStoreTable"></table>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Contribution margin build-up (per order waterfall)</h2>
+            <div class="hint" id="wfHint">From GMV to net contribution margin per order for the active filter slice.</div>
+          </div>
+          <div class="fgroup">
+            <select id="fWfBand" onchange="renderWaterfall()">
+              <option value="night">Compare: Night</option>
+              <option value="day">Compare: Day</option>
+              <option value="active">Active filter slice</option>
+            </select>
+          </div>
+        </div>
+        <div class="chart" id="cWaterfall"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>24-hour demand &amp; variable margin profile (since launch)</h2>
+            <div class="hint">Hours 04–05 IST have 0 orders (closed). Respects City, Band &amp; Experiment Group filters.</div>
+          </div>
+        </div>
+        <div class="chart" id="cHourly"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Unit economics summary table (since launch, W9–16)</h2>
+          <div class="hint">Reproduces Q6 &amp; Q7 under the selected margin basis and experiment group filter. Pool = 16 stores &times; 56 nights &times; Rs 2,300 = Rs 20,60,800 (896 store-nights; 0 zero-order store-nights).</div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data" id="unitEconTable"></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 2: EXPERIMENT READOUT ================= -->
+  <section class="tab-panel" id="tab-experiment">
+    <div class="kpis" style="grid-template-columns: repeat(4, 1fr);">
+      <div class="kpi"><div class="label">Night orders / user lift</div><div class="value pos">+14.9%</div><div class="note">0.7467 vs 0.6501 (p = 1.66e-10)</div></div>
+      <div class="kpi"><div class="label">Week 16 lift (novelty check)</div><div class="value neg">0.0%</div><div class="note">Decayed from +36.6% in W9 (p = 0.99)</div></div>
+      <div class="kpi"><div class="label">Var. margin / user impact</div><div class="value neg">-Rs 12.73</div><div class="note">Rs 25.71 vs Rs 38.44 (p = 7.31e-54)</div></div>
+      <div class="kpi"><div class="label">Sample ratio (SRM)</div><div class="value pos">PASS</div><div class="note">21,098 vs 20,902 (p = 0.339)</div></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Novelty effect: weekly night lift % with 95% CI</h2>
+            <div class="hint">Free delivery vs Control per assigned user by week. Lift decays steadily and vanishes by Week 16.</div>
+          </div>
+        </div>
+        <div class="chart tall" id="cExpNovelty"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Experiment effect summary (95% CI forest plot)</h2>
+            <div class="hint">Relative lift vs Control (%) with 95% confidence interval whiskers. Dashed line = 0% (no effect).</div>
+          </div>
+        </div>
+        <div class="chart tall" id="cExpForest"></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Night orders / user by week (Free delivery vs Control)</h2>
+            <div class="hint">Per assigned user denominator includes users with 0 night orders.</div>
+          </div>
+        </div>
+        <div class="chart" id="cExp"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Treatment lift by city (95% CI)</h2>
+            <div class="hint">Checks whether the free-delivery subsidy works differently across the 4 cities.</div>
+          </div>
+        </div>
+        <div class="chart" id="cExpCity"></div>
+      </div>
+    </div>
+
+    <div class="card mb">
+      <div class="card-head">
+        <div>
+          <h2>Randomisation, balance &amp; robustness checks (M4)</h2>
+          <div class="hint">Note: minor imbalance in signup date (~3 days, p = 0.0088). Controlling for it + pre-orders + pre-GMV in OLS yields the exact same lift (+0.0966 orders/user).</div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data" id="expBalanceTable"></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Detailed experiment metrics table</h2>
+          <div class="hint">Distinguishes per-assigned-user repeat (18.97% vs 17.63%) from conditional night buyer repeat (Q8: 85.72%).</div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data" id="expEffectsTable"></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 3: 12 QUESTIONS, DQ & MEMO ================= -->
+  <section class="tab-panel" id="tab-questions">
+    <div class="card mb">
+      <div class="card-head">
+        <div>
+          <h2>The 12 business questions — verified answer table (M3)</h2>
+          <div class="hint">Every answer cross-checked independently in DuckDB SQL (<code>sql/q01</code>–<code>q12</code>) and pandas.</div>
+        </div>
+        <input type="text" class="search-input" id="qSearch" placeholder="Search questions or answers..." oninput="renderQuestionsTable()">
+      </div>
+      <div class="table-wrap">
+        <table class="data" id="questionsTable"></table>
+      </div>
+    </div>
+
+    <div class="card mb">
+      <div class="card-head">
+        <div>
+          <h2>Data quality log (M1): 340,249 raw rows &rarr; 316,981 delivered orders</h2>
+          <div class="hint">Cleaning rules R0–R6 executed in <code>cleaning/clean.py</code>. TZ bug check: naive all-UTC parse creates 33,227 phantom pre-launch night orders vs 0 after two-basis fix.</div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data" id="dqTable"></table>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head"><h2>CFO Memo Summary (M6)</h2></div>
+        <div class="callout">
+          <strong>Decision:</strong> Keep Night Owl in <strong>Bengaluru (-Rs 4.69/order)</strong> and <strong>Mumbai (-Rs 12.34/order)</strong> where break-even is within ~10–27% more night volume or modest fee/rider tuning. <strong>Exit or halve night-store footprint in Hyderabad (-Rs 54.67) and Gurugram (-Rs 53.49).</strong> <strong>End the free-delivery subsidy immediately.</strong>
+          <ul>
+            <li><strong>Evidence 1 (Economics):</strong> Night orders lose -Rs 24.36/order vs +Rs 94.88/order in the day (Rs 58 rider cost + lower Rs 475 AOV + Rs 70.23/order store cost + 2.72% refunds).</li>
+            <li><strong>Evidence 2 (Subsidy decay):</strong> Free delivery drove +14.9% pooled lift, but decayed from +36.6% (W9) to 0.0% (W16) while destroying Rs 12.73/user of variable margin.</li>
+            <li><strong>Evidence 3 (No day halo):</strong> Night buyers did not increase day orders (DiD -0.053 orders/user, p = 0.089; within-adopter -0.024/wk, p &lt; 0.001).</li>
+          </ul>
+          <p style="margin-top:8px"><strong>Key Risks:</strong> Competitor defection in exited cities; fixed store leases not immediately cancellable; 8-week horizon may miss slow habit formation; night riders face fixed shift costs.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>AI Judgment &amp; Verification Log (M7)</h2></div>
+        <div class="callout warn">
+          <strong>Where AI helped:</strong> Accelerated DuckDB SQL scaffolding, ECharts dashboard wiring, statistical testing boilerplate, and edge-case brainstorming (SRM, novelty decay, DiD halo).
+          <ul>
+            <li><strong>How we verified:</strong> Dual-implementation checks (DuckDB SQL vs pandas), structural invariants (0 pre-launch night orders, 100% store-city match, 0 orphan refunds, fee compliance 100%), and sensitivity tables across 3 margin definitions.</li>
+            <li><strong>Where AI was wrong (caught &amp; fixed):</strong> First-pass timestamp parser treated <em>all</em> timestamps as UTC, shifting naive IST <code>app</code> timestamps by +5:30 and fabricating <strong>33,227 phantom pre-launch night orders</strong> (reproduced in <code>cleaning/audit_timezone_bug.py</code>).</li>
+            <li><strong>Dashboard bug caught &amp; fixed in this build:</strong> Previous dashboard ignored the Experiment Group filter, froze Margin/Hourly charts across filters, omitted CIs/forecast bands, and relied on a dead external host &amp; backend-only chat.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 4: FORECAST, DAY HABIT & ASK DATA ================= -->
+  <section class="tab-panel" id="tab-bonus">
+    <div class="card mb">
+      <div class="card-head">
+        <div>
+          <h2>4-week night demand forecast (with 80% prediction interval)</h2>
+          <div class="hint" id="fcHint">OLS model: level + linear trend + day-of-week effects over 56 post-launch nights.</div>
+        </div>
+        <div class="fgroup">Forecast city
+          <select id="fFcCity" onchange="renderForecast()">
+            <option value="ALL">All cities (combined)</option>
+          </select>
+        </div>
+      </div>
+      <div class="chart tall" id="cForecast"></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Bonus: Do night users order more during the day?</h2>
+            <div class="hint">Difference-in-differences (night adopters vs non-adopters) &amp; within-adopter &plusmn;4 weeks check.</div>
+          </div>
+        </div>
+        <div class="chart" id="cDayHabit"></div>
+        <div id="dayHabitNote" style="font-size:12px; color:var(--muted); margin-top:6px;"></div>
+      </div>
+      <div class="card chat-box">
+        <div>
+          <h2>Ask the data (works offline &amp; live)</h2>
+          <div class="hint">All numbers are computed deterministically from the cleaned Zippto aggregates — nothing is hallucinated.</div>
+        </div>
+        <div class="chat-log" id="chatLog"></div>
+        <div class="chips">
+          <span class="chip" onclick="ask('net GMV by city since launch')">net GMV by city</span>
+          <span class="chip" onclick="ask('contribution margin per night order in Hyderabad')">night margin HYD</span>
+          <span class="chip" onclick="ask('margin for free delivery night orders since launch')">free delivery margin</span>
+          <span class="chip" onclick="ask('on-time % for night since launch')">on-time night</span>
+          <span class="chip" onclick="ask('refund rate last 4 weeks')">refund rate last 4w</span>
+          <span class="chip" onclick="ask('repeat rate night since launch')">night repeat rate</span>
+          <span class="chip" onclick="ask('experiment lift')">experiment lift</span>
+          <span class="chip" onclick="ask('forecast next 4 weeks')">4-week forecast</span>
+        </div>
+        <div class="chat-input">
+          <input id="chatIn" placeholder="e.g. night orders in Mumbai week 12" onkeydown="if(event.key==='Enter')sendChat()">
+          <button onclick="sendChat()">Ask</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <span>Data: Zippto Night Owl v1.1 &middot; cleaned per R0–R6 (duplicates, test orders, city spellings, UTC&rarr;IST, linked refunds) &middot; costs from cost_sheet.json</span>
+  <span>Self-contained dashboard (works offline, GitHub Pages, Express &amp; Streamlit)</span>
+</footer>
+
+<script src="./data/dashboard_data.js"></script>
+<script src="./js/app.js"></script>
+</body>
+</html>
